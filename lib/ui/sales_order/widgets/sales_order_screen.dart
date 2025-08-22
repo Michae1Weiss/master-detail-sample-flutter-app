@@ -4,7 +4,6 @@ import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
 import '../../../domain/errors/app_failure.dart';
-import '../../../domain/models/sales_order.dart';
 import '../view_model/sales_order_view_model.dart';
 
 class SalesOrderScreen extends StatelessWidget {

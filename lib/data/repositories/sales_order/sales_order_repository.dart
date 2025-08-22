@@ -1,7 +1,9 @@
 import 'package:fpdart/fpdart.dart';
 
-import '../../domain/errors/app_failure.dart';
-import '../../domain/models/sales_order.dart';
+import '../../../domain/errors/app_failure.dart';
+import '../../../domain/models/sales_order/sales_order.dart';
+
+
 
 abstract class SalesOrderRepository {
   Future<Either<AppFailure, List<SalesOrder>>> getCachedOrders();
