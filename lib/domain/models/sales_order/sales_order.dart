@@ -9,6 +9,7 @@ abstract class SalesOrder with _$SalesOrder {
     required String id,
     required DateTime createdAt,
     required String customerName,
+        @Default(<SalesOrderPosition>[]) List<SalesOrderPosition> positions,
   }) = _SalesOrder;
 
   factory SalesOrder.newDraft({

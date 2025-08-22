@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
 import '../../../domain/errors/app_failure.dart';
+import '../../../domain/models/sales_order_position/sales_order_position.dart';
 import '../view_model/sales_order_view_model.dart';
 
 class SalesOrderScreen extends StatelessWidget {
@@ -180,7 +181,14 @@ class _DetailPane extends StatefulWidget {
 class _DetailPaneState extends State<_DetailPane> {
   final _customerCtrl = TextEditingController();
   final _createdCtrl = TextEditingController();
+
+  // Controllers per position id
+  final Map<String, TextEditingController> _posNameCtrls = {};
+  final Map<String, TextEditingController> _posQtyCtrls = {};
+  final Map<String, TextEditingController> _posPriceCtrls = {};
+
   late final DateFormat _df;
+  final NumberFormat _currency = NumberFormat.simpleCurrency(decimalDigits: 2);
 
   @override
   void initState() {
@@ -205,15 +213,21 @@ class _DetailPaneState extends State<_DetailPane> {
     widget.vm.removeListener(_syncFromVm);
     _customerCtrl.dispose();
     _createdCtrl.dispose();
+    for (final c in _posNameCtrls.values) c.dispose();
+    for (final c in _posQtyCtrls.values) c.dispose();
+    for (final c in _posPriceCtrls.values) c.dispose();
     super.dispose();
   }
 
   void _syncFromVm() {
     final ed = widget.vm.editedOrder;
+
+    // Header fields
     if (ed == null) {
-      // Clear if nothing selected
       if (_customerCtrl.text.isNotEmpty) _customerCtrl.clear();
       if (_createdCtrl.text.isNotEmpty) _createdCtrl.clear();
+      _syncPositionControllers(const []);
+      setState(() {});
       return;
     }
     if (_customerCtrl.text != ed.customerName) {
@@ -223,6 +237,51 @@ class _DetailPaneState extends State<_DetailPane> {
     if (_createdCtrl.text != createdText) {
       _createdCtrl.text = createdText;
     }
+
+    // Positions
+    _syncPositionControllers(ed.positions);
+    setState(() {});
+  }
+
+  void _syncPositionControllers(List<SalesOrderPosition> positions) {
+    // Remove controllers that no longer exist
+    final existingIds = positions.map((p) => p.id).toSet();
+    _posNameCtrls.keys.where((id) => !existingIds.contains(id)).toList().forEach((id) {
+      _posNameCtrls.remove(id)?.dispose();
+      _posQtyCtrls.remove(id)?.dispose();
+      _posPriceCtrls.remove(id)?.dispose();
+    });
+    // Ensure controllers for each position and sync values
+    for (final p in positions) {
+      _posNameCtrls.putIfAbsent(p.id, () => TextEditingController());
+      _posQtyCtrls.putIfAbsent(p.id, () => TextEditingController());
+      _posPriceCtrls.putIfAbsent(p.id, () => TextEditingController());
+
+      final nameCtrl = _posNameCtrls[p.id]!;
+      final qtyCtrl = _posQtyCtrls[p.id]!;
+      final priceCtrl = _posPriceCtrls[p.id]!;
+
+      if (nameCtrl.text != p.productName) nameCtrl.text = p.productName;
+      final qtyText = p.quantity.toString();
+      if (qtyCtrl.text != qtyText) qtyCtrl.text = qtyText;
+      final priceText = _formatPriceInput(p.price);
+      if (priceCtrl.text != priceText) priceCtrl.text = priceText;
+    }
+  }
+
+  String _formatPriceInput(double value) {
+    // Keep a plain string for the input (no currency symbol) to avoid caret jumps
+    return value.toStringAsFixed(2);
+  }
+
+  int? _parseInt(String text) {
+    return int.tryParse(text.trim());
+  }
+
+  double? _parseDouble(String text) {
+    // Accept comma or dot decimals
+    final normalized = text.trim().replaceAll(',', '.');
+    return double.tryParse(normalized);
   }
 
   @override
@@ -243,13 +302,12 @@ class _DetailPaneState extends State<_DetailPane> {
       padding: const EdgeInsets.all(16),
       child: Card(
         clipBehavior: Clip.antiAlias,
-        // Key by current order id so other UI state (like focus) resets on selection change.
         child: KeyedSubtree(
-          key: ValueKey(ed.id),
+          key: ValueKey(ed.id), // reset peripheral UI state on order switch
           child: Padding(
             padding: const EdgeInsets.all(16),
             child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 720),
+              constraints: const BoxConstraints(maxWidth: 920),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -278,6 +336,49 @@ class _DetailPaneState extends State<_DetailPane> {
                       ),
                     ],
                   ),
+                  const SizedBox(height: 20),
+
+                  // === Positions Editor ===
+                  Row(
+                    children: [
+                      Text('Positions', style: Theme.of(context).textTheme.titleMedium),
+                      const Spacer(),
+                      FilledButton.icon(
+                        onPressed: vm.addPosition,
+                        icon: const Icon(Icons.add),
+                        label: const Text('Add position'),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  _PositionsList(
+                    isWide: MediaQuery.of(context).size.width >= 900,
+                    positionIds: vm.positions.map((p) => p.id).toList(),
+                    nameCtrls: _posNameCtrls,
+                    qtyCtrls: _posQtyCtrls,
+                    priceCtrls: _posPriceCtrls,
+                    onNameChanged: (id, text) => vm.updatePosition(id: id, productName: text),
+                    onQtyChanged: (id, text) {
+                      final v = _parseInt(text);
+                      if (v != null) vm.updatePosition(id: id, quantity: v);
+                    },
+                    onPriceChanged: (id, text) {
+                      final v = _parseDouble(text);
+                      if (v != null) vm.updatePosition(id: id, price: v);
+                    },
+                    onDelete: vm.removePosition,
+                    currency: _currency,
+                  ),
+
+                  const SizedBox(height: 12),
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: Text(
+                      'Total: ${_currency.format(vm.total)}',
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
+                  ),
+
                   const SizedBox(height: 16),
                   if (vm.detailError != null) ...[
                     _ErrorMessage(message: _mapError(vm.detailError!)),
@@ -321,6 +422,189 @@ class _DetailPaneState extends State<_DetailPane> {
           ),
         ),
       ),
+    );
+  }
+}
+
+class _PositionsList extends StatelessWidget {
+  final bool isWide;
+  final List<String> positionIds;
+  final Map<String, TextEditingController> nameCtrls;
+  final Map<String, TextEditingController> qtyCtrls;
+  final Map<String, TextEditingController> priceCtrls;
+  final void Function(String id, String text) onNameChanged;
+  final void Function(String id, String text) onQtyChanged;
+  final void Function(String id, String text) onPriceChanged;
+  final void Function(String id) onDelete;
+  final NumberFormat currency;
+
+  const _PositionsList({
+    required this.isWide,
+    required this.positionIds,
+    required this.nameCtrls,
+    required this.qtyCtrls,
+    required this.priceCtrls,
+    required this.onNameChanged,
+    required this.onQtyChanged,
+    required this.onPriceChanged,
+    required this.onDelete,
+    required this.currency,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    if (positionIds.isEmpty) {
+      return Container(
+        width: double.infinity,
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          border: Border.all(color: Theme.of(context).dividerColor, style: BorderStyle.solid),
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: const Text('No positions yet. Click "Add position" to create one.'),
+      );
+    }
+
+    return Column(
+      children: [
+        if (isWide)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+            child: Row(
+              children: const [
+                Expanded(flex: 6, child: Text('Product')),
+                SizedBox(width: 12),
+                SizedBox(width: 100, child: Text('Qty')),
+                SizedBox(width: 12),
+                SizedBox(width: 140, child: Text('Price')),
+                SizedBox(width: 12),
+                SizedBox(width: 120, child: Text('Line total')),
+                SizedBox(width: 8),
+                SizedBox(width: 48),
+              ],
+            ),
+          ),
+        ListView.separated(
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          itemCount: positionIds.length,
+          separatorBuilder: (_, __) => const SizedBox(height: 8),
+          itemBuilder: (context, index) {
+            final id = positionIds[index];
+            final nameCtrl = nameCtrls[id]!;
+            final qtyCtrl = qtyCtrls[id]!;
+            final priceCtrl = priceCtrls[id]!;
+
+            // Compute line total defensively
+            final qty = int.tryParse(qtyCtrl.text) ?? 0;
+            final price = double.tryParse(priceCtrl.text.replaceAll(',', '.')) ?? 0.0;
+            final lineTotal = price * qty;
+
+            if (isWide) {
+              return Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(8),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        flex: 6,
+                        child: TextFormField(
+                          controller: nameCtrl,
+                          decoration: const InputDecoration(labelText: 'Product'),
+                          onChanged: (t) => onNameChanged(id, t),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      SizedBox(
+                        width: 100,
+                        child: TextFormField(
+                          controller: qtyCtrl,
+                          keyboardType: TextInputType.number,
+                          decoration: const InputDecoration(labelText: 'Qty'),
+                          onChanged: (t) => onQtyChanged(id, t),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      SizedBox(
+                        width: 140,
+                        child: TextFormField(
+                          controller: priceCtrl,
+                          keyboardType:
+                              const TextInputType.numberWithOptions(decimal: true, signed: false),
+                          decoration: const InputDecoration(labelText: 'Price'),
+                          onChanged: (t) => onPriceChanged(id, t),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      SizedBox(
+                        width: 120,
+                        child: Text(currency.format(lineTotal)),
+                      ),
+                      const SizedBox(width: 8),
+                      IconButton(
+                        tooltip: 'Delete',
+                        onPressed: () => onDelete(id),
+                        icon: const Icon(Icons.delete_outline),
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            } else {
+              // Mobile-friendly stacked card
+              return Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: Column(
+                    children: [
+                      TextFormField(
+                        controller: nameCtrl,
+                        decoration: const InputDecoration(labelText: 'Product'),
+                        onChanged: (t) => onNameChanged(id, t),
+                      ),
+                      const SizedBox(height: 8),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: TextFormField(
+                              controller: qtyCtrl,
+                              keyboardType: TextInputType.number,
+                              decoration: const InputDecoration(labelText: 'Qty'),
+                              onChanged: (t) => onQtyChanged(id, t),
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: TextFormField(
+                              controller: priceCtrl,
+                              keyboardType: const TextInputType.numberWithOptions(
+                                  decimal: true, signed: false),
+                              decoration: const InputDecoration(labelText: 'Price'),
+                              onChanged: (t) => onPriceChanged(id, t),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      Row(
+                        children: [
+                          Text('Line total: ${currency.format(lineTotal)}'),
+                          const Spacer(),
+                          IconButton(
+                            tooltip: 'Delete',
+                            onPressed: () => onDelete(id),
+                            icon: const Icon(Icons.delete_outline),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            }
+          },
+        ),
+      ],
     );
   }
 }
