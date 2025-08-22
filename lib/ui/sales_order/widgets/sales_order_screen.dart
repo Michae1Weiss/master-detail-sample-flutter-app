@@ -14,7 +14,7 @@ class SalesOrderScreen extends StatelessWidget {
     final vm = context.watch<SalesOrderViewModel>();
     return PopScope(
       canPop: !vm.hasUnsavedChanges,
-      onPopInvoked: (didPop) async {
+      onPopInvokedWithResult: (didPop, _) async {
         if (didPop) {
           return;
         }
@@ -169,13 +169,67 @@ class _MasterList extends StatelessWidget {
   }
 }
 
-class _DetailPane extends StatelessWidget {
+class _DetailPane extends StatefulWidget {
   final SalesOrderViewModel vm;
   const _DetailPane({required this.vm});
 
   @override
+  State<_DetailPane> createState() => _DetailPaneState();
+}
+
+class _DetailPaneState extends State<_DetailPane> {
+  final _customerCtrl = TextEditingController();
+  final _createdCtrl = TextEditingController();
+  late final DateFormat _df;
+
+  @override
+  void initState() {
+    super.initState();
+    _df = DateFormat('yyyy-MM-dd HH:mm');
+    widget.vm.addListener(_syncFromVm);
+    _syncFromVm();
+  }
+
+  @override
+  void didUpdateWidget(covariant _DetailPane oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.vm != widget.vm) {
+      oldWidget.vm.removeListener(_syncFromVm);
+      widget.vm.addListener(_syncFromVm);
+      _syncFromVm();
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.vm.removeListener(_syncFromVm);
+    _customerCtrl.dispose();
+    _createdCtrl.dispose();
+    super.dispose();
+  }
+
+  void _syncFromVm() {
+    final ed = widget.vm.editedOrder;
+    if (ed == null) {
+      // Clear if nothing selected
+      if (_customerCtrl.text.isNotEmpty) _customerCtrl.clear();
+      if (_createdCtrl.text.isNotEmpty) _createdCtrl.clear();
+      return;
+    }
+    if (_customerCtrl.text != ed.customerName) {
+      _customerCtrl.text = ed.customerName;
+    }
+    final createdText = _df.format(ed.createdAt);
+    if (_createdCtrl.text != createdText) {
+      _createdCtrl.text = createdText;
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final vm = widget.vm;
     final ed = vm.editedOrder;
+
     if (ed == null) {
       return const Center(
         child: Text(
@@ -185,14 +239,13 @@ class _DetailPane extends StatelessWidget {
       );
     }
 
-    final df = DateFormat('yyyy-MM-dd HH:mm');
-
-    return KeyedSubtree(
-      key: ValueKey(ed.id),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Card(
-          clipBehavior: Clip.antiAlias,
+    return Padding(
+      padding: const EdgeInsets.all(16),
+      child: Card(
+        clipBehavior: Clip.antiAlias,
+        // Key by current order id so other UI state (like focus) resets on selection change.
+        child: KeyedSubtree(
+          key: ValueKey(ed.id),
           child: Padding(
             padding: const EdgeInsets.all(16),
             child: ConstrainedBox(
@@ -206,8 +259,7 @@ class _DetailPane extends StatelessWidget {
                     children: [
                       Expanded(
                         child: TextFormField(
-                          key: const ValueKey('customerNameField'),
-                          initialValue: ed.customerName,
+                          controller: _customerCtrl,
                           decoration: const InputDecoration(
                             labelText: 'Customer name',
                             hintText: 'e.g., Wayne Enterprises',
@@ -219,8 +271,8 @@ class _DetailPane extends StatelessWidget {
                       SizedBox(
                         width: 220,
                         child: TextFormField(
+                          controller: _createdCtrl,
                           enabled: false,
-                          initialValue: df.format(ed.createdAt),
                           decoration: const InputDecoration(labelText: 'Creation date'),
                         ),
                       ),
