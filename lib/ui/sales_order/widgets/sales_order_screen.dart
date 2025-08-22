@@ -7,98 +7,129 @@ import '../../../domain/errors/app_failure.dart';
 import '../../../domain/models/sales_order_position/sales_order_position.dart';
 import '../view_model/sales_order_view_model.dart';
 
-
 class SalesOrderScreen extends StatelessWidget {
   const SalesOrderScreen({super.key});
 
   @override
   Widget build(BuildContext context) {
     final vm = context.watch<SalesOrderViewModel>();
-    return PopScope(
-      canPop: !vm.hasUnsavedChanges,
-      onPopInvokedWithResult: (didPop, _) async {
-        if (didPop) return;
-        if (vm.hasUnsavedChanges) {
-          final discard = await _confirmDiscard(context);
-          if (discard) {
-            vm.discardChanges();
-            if (context.canPop()) context.pop();
-          }
-        } else {
-          if (context.canPop()) context.pop();
-        }
-      },
-      child: Scaffold(
-        resizeToAvoidBottomInset: true, // ⬅️ ensure layout shifts for keyboard
-        appBar: AppBar(
-          title: const Text('Sales Orders'),
-          leading: IconButton(
-            icon: const Icon(Icons.arrow_back),
-            onPressed: () async {
-              if (vm.hasUnsavedChanges) {
-                final discard = await _confirmDiscard(context);
-                if (!discard) return;
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final isWide = constraints.maxWidth >= 900;
+
+        return PopScope(
+          canPop: !vm.hasUnsavedChanges,
+          onPopInvokedWithResult: (didPop, _) async {
+            if (didPop) return;
+            if (vm.hasUnsavedChanges) {
+              final discard = await _confirmDiscard(context);
+              if (discard) {
                 vm.discardChanges();
+                if (context.canPop()) context.pop();
               }
-              if (context.mounted) context.go('/');
-            },
-          ),
-          actions: [
-            IconButton(
-              tooltip: 'New Order',
-              icon: const Icon(Icons.add),
-              onPressed: () async {
-                if (vm.hasUnsavedChanges) {
-                  final discard = await _confirmDiscard(context);
-                  if (!discard) return;
-                  vm.discardChanges();
-                }
-                vm.createNewDraft();
-              },
+            } else {
+              if (context.canPop()) context.pop();
+            }
+          },
+          child: Scaffold(
+            resizeToAvoidBottomInset: true,
+            // Drawer only on small screens
+            drawer: isWide
+                ? null
+                : Drawer(
+                    child: SafeArea(
+                      child: _MasterList(
+                        vm: vm,
+                        inDrawer: true,
+                        onAfterSelect: () => Navigator.of(context).pop(), // close drawer after pick
+                      ),
+                    ),
+                  ),
+            appBar: AppBar(
+              title: const Text('Sales Orders'),
+              leading: isWide
+                  ? IconButton(
+                      icon: const Icon(Icons.arrow_back),
+                      tooltip: 'Home',
+                      onPressed: () async {
+                        if (vm.hasUnsavedChanges) {
+                          final discard = await _confirmDiscard(context);
+                          if (!discard) return;
+                          vm.discardChanges();
+                        }
+                        if (context.mounted) context.go('/');
+                      },
+                    )
+                  : Builder(
+                      builder: (ctx) => IconButton(
+                        icon: const Icon(Icons.menu),
+                        tooltip: 'Open orders',
+                        onPressed: () => Scaffold.of(ctx).openDrawer(),
+                      ),
+                    ),
+              actions: [
+                // Keep New + Refresh actions on all sizes
+                IconButton(
+                  tooltip: 'New Order',
+                  icon: const Icon(Icons.add),
+                  onPressed: () async {
+                    if (vm.hasUnsavedChanges) {
+                      final discard = await _confirmDiscard(context);
+                      if (!discard) return;
+                      vm.discardChanges();
+                    }
+                    vm.createNewDraft();
+                  },
+                ),
+                IconButton(
+                  tooltip: 'Refresh',
+                  icon: const Icon(Icons.refresh),
+                  onPressed: () => context.read<SalesOrderViewModel>().loadOrders(),
+                ),
+                // Provide explicit Home button on small screens (no back arrow there)
+                if (!isWide)
+                  IconButton(
+                    tooltip: 'Home',
+                    icon: const Icon(Icons.home_outlined),
+                    onPressed: () async {
+                      if (vm.hasUnsavedChanges) {
+                        final discard = await _confirmDiscard(context);
+                        if (!discard) return;
+                        vm.discardChanges();
+                      }
+                      if (context.mounted) context.go('/');
+                    },
+                  ),
+              ],
             ),
-            IconButton(
-              tooltip: 'Refresh',
-              icon: const Icon(Icons.refresh),
-              onPressed: () => context.read<SalesOrderViewModel>().loadOrders(),
-            ),
-          ],
-        ),
-        body: ListenableBuilder(
-          listenable: vm,
-          builder: (context, _) {
-            return LayoutBuilder(
-              builder: (context, constraints) {
-                final isWide = constraints.maxWidth >= 900;
-                if (isWide) {
-                  return Row(
+            body: isWide
+                ? Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       SizedBox(width: 340, child: _MasterList(vm: vm)),
                       const VerticalDivider(width: 1),
                       Expanded(child: _DetailPane(vm: vm)),
                     ],
-                  );
-                } else {
-                  return Column(
-                    children: [
-                      // keep master height modest on small screens
-                      SizedBox(height: 220, child: _MasterList(vm: vm)),
-                      const Divider(height: 1),
-                      Expanded(child: _DetailPane(vm: vm)),
-                    ],
-                  );
-                }
-              },
-            );
-          },
-        ),
-      ),
+                  )
+                : _DetailPane(vm: vm), // small: only detail; list in drawer
+          ),
+        );
+      },
     );
   }
 }
 
 class _MasterList extends StatelessWidget {
   final SalesOrderViewModel vm;
-  const _MasterList({required this.vm});
+  final VoidCallback? onAfterSelect;
+  final bool inDrawer;
+
+  const _MasterList({
+    required this.vm,
+    this.onAfterSelect,
+    this.inDrawer = false,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -109,56 +140,61 @@ class _MasterList extends StatelessWidget {
       return _ErrorMessage(message: _mapError(vm.listError!));
     }
     final df = DateFormat('yyyy-MM-dd • HH:mm');
-    return Padding(
-      padding: const EdgeInsets.all(12),
-      child: Column(
-        children: [
-          SizedBox(
-            width: double.infinity,
-            child: FilledButton.icon(
-              icon: const Icon(Icons.add),
-              onPressed: () async {
-                if (vm.hasUnsavedChanges) {
-                  final discard = await _confirmDiscard(context);
-                  if (!discard) return;
-                  vm.discardChanges();
-                }
-                vm.createNewDraft();
+
+    final content = Column(
+      children: [
+        SizedBox(
+          width: double.infinity,
+          child: FilledButton.icon(
+            icon: const Icon(Icons.add),
+            onPressed: () async {
+              if (vm.hasUnsavedChanges) {
+                final discard = await _confirmDiscard(context);
+                if (!discard) return;
+                vm.discardChanges();
+              }
+              vm.createNewDraft();
+              onAfterSelect?.call();
+            },
+            label: const Text('Create new order'),
+          ),
+        ),
+        const SizedBox(height: 12),
+        Expanded(
+          child: Card(
+            child: ListView.separated(
+              padding: const EdgeInsets.symmetric(vertical: 4),
+              itemCount: vm.orders.length,
+              separatorBuilder: (_, __) => const Divider(height: 1),
+              itemBuilder: (context, index) {
+                final order = vm.orders[index];
+                final selected = vm.selectedOrder?.id == order.id;
+                return ListTile(
+                  selected: selected,
+                  title: Text(order.customerName.isEmpty ? '(No customer)' : order.customerName),
+                  subtitle: Text('Created: ${df.format(order.createdAt)}'),
+                  leading: const Icon(Icons.receipt_long),
+                  trailing: selected ? const Icon(Icons.check_circle) : null,
+                  onTap: () async {
+                    if (vm.hasUnsavedChanges && vm.selectedOrder?.id != order.id) {
+                      final discard = await _confirmDiscard(context);
+                      if (!discard) return;
+                      vm.discardChanges();
+                    }
+                    vm.selectOrder(order);
+                    onAfterSelect?.call();
+                  },
+                );
               },
-              label: const Text('Create new order'),
             ),
           ),
-          const SizedBox(height: 12),
-          Expanded(
-            child: Card(
-              child: ListView.separated(
-                padding: const EdgeInsets.symmetric(vertical: 4),
-                itemCount: vm.orders.length,
-                separatorBuilder: (_, __) => const Divider(height: 1),
-                itemBuilder: (context, index) {
-                  final order = vm.orders[index];
-                  final selected = vm.selectedOrder?.id == order.id;
-                  return ListTile(
-                    selected: selected,
-                    title: Text(order.customerName.isEmpty ? '(No customer)' : order.customerName),
-                    subtitle: Text('Created: ${df.format(order.createdAt)}'),
-                    leading: const Icon(Icons.receipt_long),
-                    trailing: selected ? const Icon(Icons.check_circle) : null,
-                    onTap: () async {
-                      if (vm.hasUnsavedChanges && vm.selectedOrder?.id != order.id) {
-                        final discard = await _confirmDiscard(context);
-                        if (!discard) return;
-                        vm.discardChanges();
-                      }
-                      vm.selectOrder(order);
-                    },
-                  );
-                },
-              ),
-            ),
-          ),
-        ],
-      ),
+        ),
+      ],
+    );
+
+    return Padding(
+      padding: EdgeInsets.fromLTRB(12, inDrawer ? 12 : 12, 12, 12),
+      child: content,
     );
   }
 }
@@ -175,6 +211,7 @@ class _DetailPaneState extends State<_DetailPane> {
   final _customerCtrl = TextEditingController();
   final _createdCtrl = TextEditingController();
 
+  // Controllers per position id
   final Map<String, TextEditingController> _posNameCtrls = {};
   final Map<String, TextEditingController> _posQtyCtrls = {};
   final Map<String, TextEditingController> _posPriceCtrls = {};
@@ -214,6 +251,7 @@ class _DetailPaneState extends State<_DetailPane> {
   void _syncFromVm() {
     final ed = widget.vm.editedOrder;
 
+    // Header fields
     if (ed == null) {
       if (_customerCtrl.text.isNotEmpty) _customerCtrl.clear();
       if (_createdCtrl.text.isNotEmpty) _createdCtrl.clear();
@@ -229,17 +267,20 @@ class _DetailPaneState extends State<_DetailPane> {
       _createdCtrl.text = createdText;
     }
 
+    // Positions
     _syncPositionControllers(ed.positions);
     setState(() {});
   }
 
   void _syncPositionControllers(List<SalesOrderPosition> positions) {
+    // Remove controllers that no longer exist
     final existingIds = positions.map((p) => p.id).toSet();
     _posNameCtrls.keys.where((id) => !existingIds.contains(id)).toList().forEach((id) {
       _posNameCtrls.remove(id)?.dispose();
       _posQtyCtrls.remove(id)?.dispose();
       _posPriceCtrls.remove(id)?.dispose();
     });
+    // Ensure controllers for each position and sync values
     for (final p in positions) {
       _posNameCtrls.putIfAbsent(p.id, () => TextEditingController());
       _posQtyCtrls.putIfAbsent(p.id, () => TextEditingController());
@@ -256,6 +297,8 @@ class _DetailPaneState extends State<_DetailPane> {
       if (priceCtrl.text != priceText) priceCtrl.text = priceText;
     }
   }
+
+  String _formatPriceInput(double value) => value.toStringAsFixed(2);
 
   @override
   Widget build(BuildContext context) {
@@ -274,16 +317,14 @@ class _DetailPaneState extends State<_DetailPane> {
     final bottomInset = MediaQuery.of(context).viewInsets.bottom;
 
     return SafeArea(
-      top: false,
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Card(
           clipBehavior: Clip.antiAlias,
           child: KeyedSubtree(
-            key: ValueKey(ed.id),
+            key: ValueKey(ed.id), // reset peripheral UI state on order switch
             child: Padding(
               padding: const EdgeInsets.all(16),
-              // ⬇️ Make entire pane scrollable and add keyboard padding to prevent overflow
               child: LayoutBuilder(
                 builder: (context, constraints) {
                   return SingleChildScrollView(
@@ -321,11 +362,10 @@ class _DetailPaneState extends State<_DetailPane> {
                           ),
                           const SizedBox(height: 20),
 
-                          // Positions header
+                          // === Positions Editor ===
                           Row(
                             children: [
-                              Text('Positions',
-                                  style: Theme.of(context).textTheme.titleMedium),
+                              Text('Positions', style: Theme.of(context).textTheme.titleMedium),
                               const Spacer(),
                               FilledButton.icon(
                                 onPressed: vm.addPosition,
@@ -335,16 +375,13 @@ class _DetailPaneState extends State<_DetailPane> {
                             ],
                           ),
                           const SizedBox(height: 8),
-
-                          // Positions list remains non-scrollable (shrinkWrap)
                           _PositionsList(
                             isWide: MediaQuery.of(context).size.width >= 900,
                             positionIds: vm.positions.map((p) => p.id).toList(),
                             nameCtrls: _posNameCtrls,
                             qtyCtrls: _posQtyCtrls,
                             priceCtrls: _posPriceCtrls,
-                            onNameChanged: (id, text) =>
-                                vm.updatePosition(id: id, productName: text),
+                            onNameChanged: (id, text) => vm.updatePosition(id: id, productName: text),
                             onQtyChanged: (id, text) {
                               final v = int.tryParse(text.trim());
                               if (v != null) vm.updatePosition(id: id, quantity: v);
@@ -365,6 +402,7 @@ class _DetailPaneState extends State<_DetailPane> {
                               style: Theme.of(context).textTheme.titleMedium,
                             ),
                           ),
+
                           const SizedBox(height: 16),
                           if (vm.detailError != null) ...[
                             _ErrorMessage(message: _mapError(vm.detailError!)),
@@ -488,7 +526,6 @@ class _PositionsList extends StatelessWidget {
             final qtyCtrl = qtyCtrls[id]!;
             final priceCtrl = priceCtrls[id]!;
 
-            // Compute line total defensively
             final qty = int.tryParse(qtyCtrl.text) ?? 0;
             final price = double.tryParse(priceCtrl.text.replaceAll(',', '.')) ?? 0.0;
             final lineTotal = price * qty;
@@ -529,10 +566,7 @@ class _PositionsList extends StatelessWidget {
                         ),
                       ),
                       const SizedBox(width: 12),
-                      SizedBox(
-                        width: 120,
-                        child: Text(currency.format(lineTotal)),
-                      ),
+                      SizedBox(width: 120, child: Text(currency.format(lineTotal))),
                       const SizedBox(width: 8),
                       IconButton(
                         tooltip: 'Delete',
