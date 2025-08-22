@@ -187,81 +187,84 @@ class _DetailPane extends StatelessWidget {
 
     final df = DateFormat('yyyy-MM-dd HH:mm');
 
-    return Padding(
-      padding: const EdgeInsets.all(16),
-      child: Card(
-        clipBehavior: Clip.antiAlias,
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 720),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text('Order #${ed.id}', style: Theme.of(context).textTheme.titleLarge),
-                const SizedBox(height: 16),
-                Row(
-                  children: [
-                    Expanded(
-                      child: TextFormField(
-                        key: const ValueKey('customerNameField'),
-                        initialValue: ed.customerName,
-                        decoration: const InputDecoration(
-                          labelText: 'Customer name',
-                          hintText: 'e.g., Wayne Enterprises',
+    return KeyedSubtree(
+      key: ValueKey(ed.id),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Card(
+          clipBehavior: Clip.antiAlias,
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 720),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('Order #${ed.id}', style: Theme.of(context).textTheme.titleLarge),
+                  const SizedBox(height: 16),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextFormField(
+                          key: const ValueKey('customerNameField'),
+                          initialValue: ed.customerName,
+                          decoration: const InputDecoration(
+                            labelText: 'Customer name',
+                            hintText: 'e.g., Wayne Enterprises',
+                          ),
+                          onChanged: vm.updateCustomerName,
                         ),
-                        onChanged: vm.updateCustomerName,
                       ),
-                    ),
-                    const SizedBox(width: 16),
-                    SizedBox(
-                      width: 220,
-                      child: TextFormField(
-                        enabled: false,
-                        initialValue: df.format(ed.createdAt),
-                        decoration: const InputDecoration(labelText: 'Creation date'),
+                      const SizedBox(width: 16),
+                      SizedBox(
+                        width: 220,
+                        child: TextFormField(
+                          enabled: false,
+                          initialValue: df.format(ed.createdAt),
+                          decoration: const InputDecoration(labelText: 'Creation date'),
+                        ),
                       ),
-                    ),
+                    ],
+                  ),
+                  const SizedBox(height: 16),
+                  if (vm.detailError != null) ...[
+                    _ErrorMessage(message: _mapError(vm.detailError!)),
+                    const SizedBox(height: 12),
                   ],
-                ),
-                const SizedBox(height: 16),
-                if (vm.detailError != null) ...[
-                  _ErrorMessage(message: _mapError(vm.detailError!)),
-                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      FilledButton.icon(
+                        onPressed: vm.saving
+                            ? null
+                            : () async {
+                                await vm.save();
+                                if (context.mounted && vm.detailError == null) {
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    const SnackBar(content: Text('Order saved')),
+                                  );
+                                }
+                              },
+                        icon: vm.saving
+                            ? const SizedBox(
+                                width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                            : const Icon(Icons.save),
+                        label: const Text('Save'),
+                      ),
+                      const SizedBox(width: 12),
+                      TextButton(
+                        onPressed: vm.hasUnsavedChanges ? vm.discardChanges : null,
+                        child: const Text('Discard changes'),
+                      ),
+                      const Spacer(),
+                      if (vm.hasUnsavedChanges)
+                        const Chip(
+                          avatar: Icon(Icons.edit, size: 16),
+                          label: Text('Unsaved changes'),
+                        ),
+                    ],
+                  ),
                 ],
-                Row(
-                  children: [
-                    FilledButton.icon(
-                      onPressed: vm.saving
-                          ? null
-                          : () async {
-                              await vm.save();
-                              if (context.mounted && vm.detailError == null) {
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  const SnackBar(content: Text('Order saved')),
-                                );
-                              }
-                            },
-                      icon: vm.saving
-                          ? const SizedBox(
-                              width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
-                          : const Icon(Icons.save),
-                      label: const Text('Save'),
-                    ),
-                    const SizedBox(width: 12),
-                    TextButton(
-                      onPressed: vm.hasUnsavedChanges ? vm.discardChanges : null,
-                      child: const Text('Discard changes'),
-                    ),
-                    const Spacer(),
-                    if (vm.hasUnsavedChanges)
-                      const Chip(
-                        avatar: Icon(Icons.edit, size: 16),
-                        label: Text('Unsaved changes'),
-                      ),
-                  ],
-                ),
-              ],
+              ),
             ),
           ),
         ),

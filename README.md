@@ -7,3 +7,7 @@ A new Flutter project.
 ```console
 dart run build_runner build
 ```
+### Start web-server
+```console
+flutter run -d web-server --web-browser-flag "--disable-web-security" --web-port=3400 --wasm
+```
