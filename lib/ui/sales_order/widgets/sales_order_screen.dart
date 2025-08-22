@@ -7,6 +7,7 @@ import '../../../domain/errors/app_failure.dart';
 import '../../../domain/models/sales_order_position/sales_order_position.dart';
 import '../view_model/sales_order_view_model.dart';
 
+
 class SalesOrderScreen extends StatelessWidget {
   const SalesOrderScreen({super.key});
 
@@ -16,24 +17,19 @@ class SalesOrderScreen extends StatelessWidget {
     return PopScope(
       canPop: !vm.hasUnsavedChanges,
       onPopInvokedWithResult: (didPop, _) async {
-        if (didPop) {
-          return;
-        }
+        if (didPop) return;
         if (vm.hasUnsavedChanges) {
           final discard = await _confirmDiscard(context);
-          if (context.mounted && discard) {
+          if (discard) {
             vm.discardChanges();
-            if (context.canPop()) {
-              context.pop();
-            }
+            if (context.canPop()) context.pop();
           }
         } else {
-          if (context.canPop()) { 
-            context.pop();
-          }
+          if (context.canPop()) context.pop();
         }
       },
       child: Scaffold(
+        resizeToAvoidBottomInset: true, // ⬅️ ensure layout shifts for keyboard
         appBar: AppBar(
           title: const Text('Sales Orders'),
           leading: IconButton(
@@ -76,19 +72,16 @@ class SalesOrderScreen extends StatelessWidget {
                 if (isWide) {
                   return Row(
                     children: [
-                      SizedBox(
-                        width: 340,
-                        child: _MasterList(vm: vm),
-                      ),
+                      SizedBox(width: 340, child: _MasterList(vm: vm)),
                       const VerticalDivider(width: 1),
                       Expanded(child: _DetailPane(vm: vm)),
                     ],
                   );
                 } else {
-                  // Stacked layout on narrow screens
                   return Column(
                     children: [
-                      SizedBox(height: 260, child: _MasterList(vm: vm)),
+                      // keep master height modest on small screens
+                      SizedBox(height: 220, child: _MasterList(vm: vm)),
                       const Divider(height: 1),
                       Expanded(child: _DetailPane(vm: vm)),
                     ],
@@ -182,7 +175,6 @@ class _DetailPaneState extends State<_DetailPane> {
   final _customerCtrl = TextEditingController();
   final _createdCtrl = TextEditingController();
 
-  // Controllers per position id
   final Map<String, TextEditingController> _posNameCtrls = {};
   final Map<String, TextEditingController> _posQtyCtrls = {};
   final Map<String, TextEditingController> _posPriceCtrls = {};
@@ -222,7 +214,6 @@ class _DetailPaneState extends State<_DetailPane> {
   void _syncFromVm() {
     final ed = widget.vm.editedOrder;
 
-    // Header fields
     if (ed == null) {
       if (_customerCtrl.text.isNotEmpty) _customerCtrl.clear();
       if (_createdCtrl.text.isNotEmpty) _createdCtrl.clear();
@@ -238,20 +229,17 @@ class _DetailPaneState extends State<_DetailPane> {
       _createdCtrl.text = createdText;
     }
 
-    // Positions
     _syncPositionControllers(ed.positions);
     setState(() {});
   }
 
   void _syncPositionControllers(List<SalesOrderPosition> positions) {
-    // Remove controllers that no longer exist
     final existingIds = positions.map((p) => p.id).toSet();
     _posNameCtrls.keys.where((id) => !existingIds.contains(id)).toList().forEach((id) {
       _posNameCtrls.remove(id)?.dispose();
       _posQtyCtrls.remove(id)?.dispose();
       _posPriceCtrls.remove(id)?.dispose();
     });
-    // Ensure controllers for each position and sync values
     for (final p in positions) {
       _posNameCtrls.putIfAbsent(p.id, () => TextEditingController());
       _posQtyCtrls.putIfAbsent(p.id, () => TextEditingController());
@@ -264,24 +252,9 @@ class _DetailPaneState extends State<_DetailPane> {
       if (nameCtrl.text != p.productName) nameCtrl.text = p.productName;
       final qtyText = p.quantity.toString();
       if (qtyCtrl.text != qtyText) qtyCtrl.text = qtyText;
-      final priceText = _formatPriceInput(p.price);
+      final priceText = p.price.toStringAsFixed(2);
       if (priceCtrl.text != priceText) priceCtrl.text = priceText;
     }
-  }
-
-  String _formatPriceInput(double value) {
-    // Keep a plain string for the input (no currency symbol) to avoid caret jumps
-    return value.toStringAsFixed(2);
-  }
-
-  int? _parseInt(String text) {
-    return int.tryParse(text.trim());
-  }
-
-  double? _parseDouble(String text) {
-    // Accept comma or dot decimals
-    final normalized = text.trim().replaceAll(',', '.');
-    return double.tryParse(normalized);
   }
 
   @override
@@ -298,125 +271,145 @@ class _DetailPaneState extends State<_DetailPane> {
       );
     }
 
-    return Padding(
-      padding: const EdgeInsets.all(16),
-      child: Card(
-        clipBehavior: Clip.antiAlias,
-        child: KeyedSubtree(
-          key: ValueKey(ed.id), // reset peripheral UI state on order switch
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 920),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text('Order #${ed.id}', style: Theme.of(context).textTheme.titleLarge),
-                  const SizedBox(height: 16),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: TextFormField(
-                          controller: _customerCtrl,
-                          decoration: const InputDecoration(
-                            labelText: 'Customer name',
-                            hintText: 'e.g., Wayne Enterprises',
+    final bottomInset = MediaQuery.of(context).viewInsets.bottom;
+
+    return SafeArea(
+      top: false,
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Card(
+          clipBehavior: Clip.antiAlias,
+          child: KeyedSubtree(
+            key: ValueKey(ed.id),
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              // ⬇️ Make entire pane scrollable and add keyboard padding to prevent overflow
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  return SingleChildScrollView(
+                    keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+                    padding: EdgeInsets.only(bottom: bottomInset + 24),
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 920),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text('Order #${ed.id}', style: Theme.of(context).textTheme.titleLarge),
+                          const SizedBox(height: 16),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: TextFormField(
+                                  controller: _customerCtrl,
+                                  decoration: const InputDecoration(
+                                    labelText: 'Customer name',
+                                    hintText: 'e.g., Wayne Enterprises',
+                                  ),
+                                  onChanged: vm.updateCustomerName,
+                                ),
+                              ),
+                              const SizedBox(width: 16),
+                              SizedBox(
+                                width: 220,
+                                child: TextFormField(
+                                  controller: _createdCtrl,
+                                  enabled: false,
+                                  decoration: const InputDecoration(labelText: 'Creation date'),
+                                ),
+                              ),
+                            ],
                           ),
-                          onChanged: vm.updateCustomerName,
-                        ),
-                      ),
-                      const SizedBox(width: 16),
-                      SizedBox(
-                        width: 220,
-                        child: TextFormField(
-                          controller: _createdCtrl,
-                          enabled: false,
-                          decoration: const InputDecoration(labelText: 'Creation date'),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 20),
+                          const SizedBox(height: 20),
 
-                  // === Positions Editor ===
-                  Row(
-                    children: [
-                      Text('Positions', style: Theme.of(context).textTheme.titleMedium),
-                      const Spacer(),
-                      FilledButton.icon(
-                        onPressed: vm.addPosition,
-                        icon: const Icon(Icons.add),
-                        label: const Text('Add position'),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
-                  _PositionsList(
-                    isWide: MediaQuery.of(context).size.width >= 900,
-                    positionIds: vm.positions.map((p) => p.id).toList(),
-                    nameCtrls: _posNameCtrls,
-                    qtyCtrls: _posQtyCtrls,
-                    priceCtrls: _posPriceCtrls,
-                    onNameChanged: (id, text) => vm.updatePosition(id: id, productName: text),
-                    onQtyChanged: (id, text) {
-                      final v = _parseInt(text);
-                      if (v != null) vm.updatePosition(id: id, quantity: v);
-                    },
-                    onPriceChanged: (id, text) {
-                      final v = _parseDouble(text);
-                      if (v != null) vm.updatePosition(id: id, price: v);
-                    },
-                    onDelete: vm.removePosition,
-                    currency: _currency,
-                  ),
+                          // Positions header
+                          Row(
+                            children: [
+                              Text('Positions',
+                                  style: Theme.of(context).textTheme.titleMedium),
+                              const Spacer(),
+                              FilledButton.icon(
+                                onPressed: vm.addPosition,
+                                icon: const Icon(Icons.add),
+                                label: const Text('Add position'),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 8),
 
-                  const SizedBox(height: 12),
-                  Align(
-                    alignment: Alignment.centerRight,
-                    child: Text(
-                      'Total: ${_currency.format(vm.total)}',
-                      style: Theme.of(context).textTheme.titleMedium,
+                          // Positions list remains non-scrollable (shrinkWrap)
+                          _PositionsList(
+                            isWide: MediaQuery.of(context).size.width >= 900,
+                            positionIds: vm.positions.map((p) => p.id).toList(),
+                            nameCtrls: _posNameCtrls,
+                            qtyCtrls: _posQtyCtrls,
+                            priceCtrls: _posPriceCtrls,
+                            onNameChanged: (id, text) =>
+                                vm.updatePosition(id: id, productName: text),
+                            onQtyChanged: (id, text) {
+                              final v = int.tryParse(text.trim());
+                              if (v != null) vm.updatePosition(id: id, quantity: v);
+                            },
+                            onPriceChanged: (id, text) {
+                              final v = double.tryParse(text.trim().replaceAll(',', '.'));
+                              if (v != null) vm.updatePosition(id: id, price: v);
+                            },
+                            onDelete: vm.removePosition,
+                            currency: _currency,
+                          ),
+
+                          const SizedBox(height: 12),
+                          Align(
+                            alignment: Alignment.centerRight,
+                            child: Text(
+                              'Total: ${_currency.format(vm.total)}',
+                              style: Theme.of(context).textTheme.titleMedium,
+                            ),
+                          ),
+                          const SizedBox(height: 16),
+                          if (vm.detailError != null) ...[
+                            _ErrorMessage(message: _mapError(vm.detailError!)),
+                            const SizedBox(height: 12),
+                          ],
+                          Row(
+                            children: [
+                              FilledButton.icon(
+                                onPressed: vm.saving
+                                    ? null
+                                    : () async {
+                                        await vm.save();
+                                        if (context.mounted && vm.detailError == null) {
+                                          ScaffoldMessenger.of(context).showSnackBar(
+                                            const SnackBar(content: Text('Order saved')),
+                                          );
+                                        }
+                                      },
+                                icon: vm.saving
+                                    ? const SizedBox(
+                                        width: 16,
+                                        height: 16,
+                                        child: CircularProgressIndicator(strokeWidth: 2),
+                                      )
+                                    : const Icon(Icons.save),
+                                label: const Text('Save'),
+                              ),
+                              const SizedBox(width: 12),
+                              TextButton(
+                                onPressed: vm.hasUnsavedChanges ? vm.discardChanges : null,
+                                child: const Text('Discard changes'),
+                              ),
+                              const Spacer(),
+                              if (vm.hasUnsavedChanges)
+                                const Chip(
+                                  avatar: Icon(Icons.edit, size: 16),
+                                  label: Text('Unsaved changes'),
+                                ),
+                            ],
+                          ),
+                        ],
+                      ),
                     ),
-                  ),
-
-                  const SizedBox(height: 16),
-                  if (vm.detailError != null) ...[
-                    _ErrorMessage(message: _mapError(vm.detailError!)),
-                    const SizedBox(height: 12),
-                  ],
-                  Row(
-                    children: [
-                      FilledButton.icon(
-                        onPressed: vm.saving
-                            ? null
-                            : () async {
-                                await vm.save();
-                                if (context.mounted && vm.detailError == null) {
-                                  ScaffoldMessenger.of(context).showSnackBar(
-                                    const SnackBar(content: Text('Order saved')),
-                                  );
-                                }
-                              },
-                        icon: vm.saving
-                            ? const SizedBox(
-                                width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
-                            : const Icon(Icons.save),
-                        label: const Text('Save'),
-                      ),
-                      const SizedBox(width: 12),
-                      TextButton(
-                        onPressed: vm.hasUnsavedChanges ? vm.discardChanges : null,
-                        child: const Text('Discard changes'),
-                      ),
-                      const Spacer(),
-                      if (vm.hasUnsavedChanges)
-                        const Chip(
-                          avatar: Icon(Icons.edit, size: 16),
-                          label: Text('Unsaved changes'),
-                        ),
-                    ],
-                  ),
-                ],
+                  );
+                },
               ),
             ),
           ),

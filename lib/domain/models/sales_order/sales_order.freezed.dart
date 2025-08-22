@@ -15,7 +15,7 @@ T _$identity<T>(T value) => value;
 /// @nodoc
 mixin _$SalesOrder {
 
- String get id; DateTime get createdAt; String get customerName;
+ String get id; DateTime get createdAt; String get customerName; List<SalesOrderPosition> get positions;
 /// Create a copy of SalesOrder
 /// with the given fields replaced by the non-null parameter values.
 @JsonKey(includeFromJson: false, includeToJson: false)
@@ -28,16 +28,16 @@ $SalesOrderCopyWith<SalesOrder> get copyWith => _$SalesOrderCopyWithImpl<SalesOr
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is SalesOrder&&(identical(other.id, id) || other.id == id)&&(identical(other.createdAt, createdAt) || other.createdAt == createdAt)&&(identical(other.customerName, customerName) || other.customerName == customerName));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is SalesOrder&&(identical(other.id, id) || other.id == id)&&(identical(other.createdAt, createdAt) || other.createdAt == createdAt)&&(identical(other.customerName, customerName) || other.customerName == customerName)&&const DeepCollectionEquality().equals(other.positions, positions));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hash(runtimeType,id,createdAt,customerName);
+int get hashCode => Object.hash(runtimeType,id,createdAt,customerName,const DeepCollectionEquality().hash(positions));
 
 @override
 String toString() {
-  return 'SalesOrder(id: $id, createdAt: $createdAt, customerName: $customerName)';
+  return 'SalesOrder(id: $id, createdAt: $createdAt, customerName: $customerName, positions: $positions)';
 }
 
 
@@ -48,7 +48,7 @@ abstract mixin class $SalesOrderCopyWith<$Res>  {
   factory $SalesOrderCopyWith(SalesOrder value, $Res Function(SalesOrder) _then) = _$SalesOrderCopyWithImpl;
 @useResult
 $Res call({
- String id, DateTime createdAt, String customerName
+ String id, DateTime createdAt, String customerName, List<SalesOrderPosition> positions
 });
 
 
@@ -65,12 +65,13 @@ class _$SalesOrderCopyWithImpl<$Res>
 
 /// Create a copy of SalesOrder
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? id = null,Object? createdAt = null,Object? customerName = null,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? id = null,Object? createdAt = null,Object? customerName = null,Object? positions = null,}) {
   return _then(_self.copyWith(
 id: null == id ? _self.id : id // ignore: cast_nullable_to_non_nullable
 as String,createdAt: null == createdAt ? _self.createdAt : createdAt // ignore: cast_nullable_to_non_nullable
 as DateTime,customerName: null == customerName ? _self.customerName : customerName // ignore: cast_nullable_to_non_nullable
-as String,
+as String,positions: null == positions ? _self.positions : positions // ignore: cast_nullable_to_non_nullable
+as List<SalesOrderPosition>,
   ));
 }
 
@@ -155,10 +156,10 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( String id,  DateTime createdAt,  String customerName)?  $default,{required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( String id,  DateTime createdAt,  String customerName,  List<SalesOrderPosition> positions)?  $default,{required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case _SalesOrder() when $default != null:
-return $default(_that.id,_that.createdAt,_that.customerName);case _:
+return $default(_that.id,_that.createdAt,_that.customerName,_that.positions);case _:
   return orElse();
 
 }
@@ -176,10 +177,10 @@ return $default(_that.id,_that.createdAt,_that.customerName);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( String id,  DateTime createdAt,  String customerName)  $default,) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( String id,  DateTime createdAt,  String customerName,  List<SalesOrderPosition> positions)  $default,) {final _that = this;
 switch (_that) {
 case _SalesOrder():
-return $default(_that.id,_that.createdAt,_that.customerName);case _:
+return $default(_that.id,_that.createdAt,_that.customerName,_that.positions);case _:
   throw StateError('Unexpected subclass');
 
 }
@@ -196,10 +197,10 @@ return $default(_that.id,_that.createdAt,_that.customerName);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( String id,  DateTime createdAt,  String customerName)?  $default,) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( String id,  DateTime createdAt,  String customerName,  List<SalesOrderPosition> positions)?  $default,) {final _that = this;
 switch (_that) {
 case _SalesOrder() when $default != null:
-return $default(_that.id,_that.createdAt,_that.customerName);case _:
+return $default(_that.id,_that.createdAt,_that.customerName,_that.positions);case _:
   return null;
 
 }
@@ -211,12 +212,19 @@ return $default(_that.id,_that.createdAt,_that.customerName);case _:
 @JsonSerializable()
 
 class _SalesOrder implements SalesOrder {
-  const _SalesOrder({required this.id, required this.createdAt, required this.customerName});
+  const _SalesOrder({required this.id, required this.createdAt, required this.customerName, final  List<SalesOrderPosition> positions = const <SalesOrderPosition>[]}): _positions = positions;
   factory _SalesOrder.fromJson(Map<String, dynamic> json) => _$SalesOrderFromJson(json);
 
 @override final  String id;
 @override final  DateTime createdAt;
 @override final  String customerName;
+ final  List<SalesOrderPosition> _positions;
+@override@JsonKey() List<SalesOrderPosition> get positions {
+  if (_positions is EqualUnmodifiableListView) return _positions;
+  // ignore: implicit_dynamic_type
+  return EqualUnmodifiableListView(_positions);
+}
+
 
 /// Create a copy of SalesOrder
 /// with the given fields replaced by the non-null parameter values.
@@ -231,16 +239,16 @@ Map<String, dynamic> toJson() {
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is _SalesOrder&&(identical(other.id, id) || other.id == id)&&(identical(other.createdAt, createdAt) || other.createdAt == createdAt)&&(identical(other.customerName, customerName) || other.customerName == customerName));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is _SalesOrder&&(identical(other.id, id) || other.id == id)&&(identical(other.createdAt, createdAt) || other.createdAt == createdAt)&&(identical(other.customerName, customerName) || other.customerName == customerName)&&const DeepCollectionEquality().equals(other._positions, _positions));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hash(runtimeType,id,createdAt,customerName);
+int get hashCode => Object.hash(runtimeType,id,createdAt,customerName,const DeepCollectionEquality().hash(_positions));
 
 @override
 String toString() {
-  return 'SalesOrder(id: $id, createdAt: $createdAt, customerName: $customerName)';
+  return 'SalesOrder(id: $id, createdAt: $createdAt, customerName: $customerName, positions: $positions)';
 }
 
 
@@ -251,7 +259,7 @@ abstract mixin class _$SalesOrderCopyWith<$Res> implements $SalesOrderCopyWith<$
   factory _$SalesOrderCopyWith(_SalesOrder value, $Res Function(_SalesOrder) _then) = __$SalesOrderCopyWithImpl;
 @override @useResult
 $Res call({
- String id, DateTime createdAt, String customerName
+ String id, DateTime createdAt, String customerName, List<SalesOrderPosition> positions
 });
 
 
@@ -268,12 +276,13 @@ class __$SalesOrderCopyWithImpl<$Res>
 
 /// Create a copy of SalesOrder
 /// with the given fields replaced by the non-null parameter values.
-@override @pragma('vm:prefer-inline') $Res call({Object? id = null,Object? createdAt = null,Object? customerName = null,}) {
+@override @pragma('vm:prefer-inline') $Res call({Object? id = null,Object? createdAt = null,Object? customerName = null,Object? positions = null,}) {
   return _then(_SalesOrder(
 id: null == id ? _self.id : id // ignore: cast_nullable_to_non_nullable
 as String,createdAt: null == createdAt ? _self.createdAt : createdAt // ignore: cast_nullable_to_non_nullable
 as DateTime,customerName: null == customerName ? _self.customerName : customerName // ignore: cast_nullable_to_non_nullable
-as String,
+as String,positions: null == positions ? _self._positions : positions // ignore: cast_nullable_to_non_nullable
+as List<SalesOrderPosition>,
   ));
 }
 
